@@ -1,0 +1,14 @@
+# Все кадры этого запуска синтетические. Реальное оборудование не открывается.
+[device]
+id = "demo-pi-01"
+
+[simulation]
+scenario = "hotspot"
+seed = 42
+start_at = "2026-11-17T00:00:00Z"
+duration_s = 25.0
+sample_rate_hz = 4.0
+ambient_c = 22.0
+noise_amplitude_c = 0.15
+visible_width = 640
+visible_height = 480
