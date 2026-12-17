@@ -36,10 +36,14 @@
 
 /* Unified black panels with quieter top/left and stronger right/bottom edges. */
 :root{--panel-edge-soft:#ffffff40;--panel-edge-strong:#ffffffa0;--panel-glow:-1px -1px 2px #ffffff18,4px 4px 9px #ffffff68}
-.events{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:var(--panel-edge-soft) var(--panel-edge-strong) var(--panel-edge-strong) var(--panel-edge-soft);box-shadow:var(--panel-glow)}
+.events{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:transparent;box-shadow:var(--panel-glow)}
 .events-head,.terminal{background:#000}
-.session,.feed{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:var(--panel-edge-soft) var(--panel-edge-strong) var(--panel-edge-strong) var(--panel-edge-soft);box-shadow:var(--panel-glow)}
+.session,.feed{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:transparent;box-shadow:var(--panel-glow)}
 .feed-head,.feed-view,.feed-foot{background:#000}
+
+/* Fade the meeting edges at the upper-right and lower-left corners. */
+.events,.session,.feed{position:relative}
+.events::after,.session::after,.feed::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(to right,var(--panel-edge-soft) calc(100% - 44px),transparent) top left/100% 1px no-repeat,linear-gradient(to bottom,var(--panel-edge-soft) calc(100% - 44px),transparent) top left/1px 100% no-repeat,linear-gradient(to bottom,transparent,var(--panel-edge-strong) 44px) top right/2px 100% no-repeat,linear-gradient(to right,transparent,var(--panel-edge-strong) 44px) bottom left/100% 2px no-repeat}
 </style>
 </head>
 <body>
