@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from .archive import ArchiveError, ArchiveStore
+from .auth import verify_password
 
 
 class Rename(BaseModel):
@@ -44,12 +45,12 @@ class Cameras(BaseModel):
 
 
 class Login(BaseModel):
-    token: str = Field(min_length=1, max_length=512)
+    password: str = Field(min_length=1, max_length=512)
 
 
-def create_app(root: Path, token: str) -> FastAPI:
-    if len(token) < 24:
-        raise ValueError("archive token must contain at least 24 characters")
+def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI:
+    if len(device_token) < 24 or not web_password_hash.startswith("pbkdf2_sha256$"):
+        raise ValueError("device token and panel password hash must be configured")
     store = ArchiveStore(root)
     app = FastAPI(title="Thermografree Archive API")
 
@@ -61,12 +62,12 @@ def create_app(root: Path, token: str) -> FastAPI:
             expiry = int(expiry_text)
         except ValueError:
             return False
-        expected = hmac.new(token.encode(), expiry_text.encode(), sha256).hexdigest()
+        expected = hmac.new(web_password_hash.encode(), expiry_text.encode(), sha256).hexdigest()
         return expiry > int(time.time()) and hmac.compare_digest(signature, expected)
 
     def authenticated(request: Request) -> bool:
         bearer = request.headers.get("authorization", "")
-        return hmac.compare_digest(bearer, "Bearer " + token) or valid_session(
+        return hmac.compare_digest(bearer, "Bearer " + device_token) or valid_session(
             request.cookies.get("thermografree_session")
         )
 
@@ -94,10 +95,10 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.post("/api/login")
     def login(body: Login, request: Request):
-        if not hmac.compare_digest(body.token, token):
-            raise HTTPException(401, "Invalid token")
+        if not verify_password(body.password, web_password_hash):
+            raise HTTPException(401, "Invalid password")
         expiry = str(int(time.time()) + 12 * 60 * 60)
-        signature = hmac.new(token.encode(), expiry.encode(), sha256).hexdigest()
+        signature = hmac.new(web_password_hash.encode(), expiry.encode(), sha256).hexdigest()
         response = JSONResponse({"ok": True})
         response.set_cookie(
             "thermografree_session",
@@ -286,9 +287,10 @@ def create_app(root: Path, token: str) -> FastAPI:
 def main() -> None:
     import uvicorn
 
-    token = os.environ.get("THERMOGRAFREE_ARCHIVE_TOKEN", "")
+    device_token = os.environ.get("THERMOGRAFREE_DEVICE_TOKEN", "")
+    web_password_hash = os.environ.get("THERMOGRAFREE_WEB_PASSWORD_HASH", "")
     root = Path(os.environ.get("THERMOGRAFREE_ARCHIVE_ROOT", "./server-data"))
-    app = create_app(root, token)
+    app = create_app(root, device_token, web_password_hash)
     host = os.environ.get("THERMOGRAFREE_ARCHIVE_HOST", "127.0.0.1")
     port = int(os.environ.get("THERMOGRAFREE_ARCHIVE_PORT", "8765"))
     uvicorn.run(app, host=host, port=port)

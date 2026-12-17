@@ -18,17 +18,17 @@
   <main>
     <div class="brand"><span class="mark">T</span><span>Термограф</span></div>
     <h1>Вход в панель</h1>
-    <p>Введите токен сервера для доступа к данным устройства.</p>
+    <p>Введите пароль панели для доступа к данным устройства.</p>
     <form id="login-form">
-      <label for="token">Токен доступа</label>
-      <input id="token" type="password" autocomplete="current-password" required autofocus>
+      <label for="password">Пароль</label>
+      <input id="password" type="password" autocomplete="current-password" required autofocus>
       <button id="submit" type="submit">Войти</button>
       <div id="error" role="alert" aria-live="polite"></div>
     </form>
   </main>
   <script>
     const form=document.querySelector('#login-form'),button=document.querySelector('#submit'),error=document.querySelector('#error');
-    form.onsubmit=async event=>{event.preventDefault();button.disabled=true;error.textContent='';try{const response=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:document.querySelector('#token').value}),cache:'no-store'});if(!response.ok)throw Error(response.status===401?'Неверный токен':'Сервер недоступен');document.querySelector('#token').value='';location.replace('/')}catch(exc){error.textContent=exc.message;button.disabled=false}};
+    form.onsubmit=async event=>{event.preventDefault();button.disabled=true;error.textContent='';try{const response=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.querySelector('#password').value}),cache:'no-store'});if(!response.ok)throw Error(response.status===401?'Неверный пароль':'Сервер недоступен');document.querySelector('#password').value='';location.replace('/')}catch(exc){error.textContent=exc.message;button.disabled=false}};
   </script>
 </body>
 </html>
