@@ -1,6 +1,7 @@
 """Create clearly labelled sample albums for an archive preview."""
 
 import os
+import math
 import struct
 import zlib
 from datetime import UTC, datetime, timedelta
@@ -33,25 +34,44 @@ def sample_png(seed: int) -> bytes:
 
 def seed(root: Path) -> int:
     store = ArchiveStore(root)
-    if store.albums("demo"):
-        return 0
+    existing = store.albums("demo")
     now = datetime.now(UTC)
     titles = ("Демо · Электрощит", "Демо · Трубопровод", "Демо · Кабельный ввод")
     for index, title in enumerate(titles):
-        start = now - timedelta(days=index + 1, hours=2)
-        end = start + timedelta(hours=1, minutes=30)
-        album = store.start("demo", start)
-        for frame in range(3):
-            store.add_capture(
-                album["id"],
-                str(uuid4()),
-                start + timedelta(minutes=15 * (frame + 1)),
-                "thermal",
-                sample_png(index + frame),
+        if existing:
+            album = next((a for a in existing if a["title"] == title), None)
+            if album is None:
+                continue
+            start = datetime.fromisoformat(album["started_at"].replace("Z", "+00:00"))
+            if store.album_statistics(album["id"])["points"]:
+                continue
+        else:
+            start = now - timedelta(days=index + 1, hours=2)
+            end = start + timedelta(hours=1, minutes=30)
+            album = store.start("demo", start)
+            for frame in range(3):
+                store.add_capture(
+                    album["id"],
+                    str(uuid4()),
+                    start + timedelta(minutes=15 * (frame + 1)),
+                    "thermal",
+                    sample_png(index + frame),
+                )
+        for sample in range(19):
+            at = start + timedelta(minutes=5 * sample)
+            bump = (8 - abs(sample - 9)) * 0.9 if index != 1 and 6 <= sample <= 12 else 0
+            minimum = 19 + index * 1.6 + math.sin(sample / 3) * 0.7
+            maximum = 29 + index * 2.4 + math.sin(sample / 2.5) * 1.2 + bump
+            store.add_measurement(str(uuid4()), "demo", at, minimum, maximum)
+        if index != 1:
+            store.add_anomaly(
+                str(uuid4()), "demo", start + timedelta(minutes=30),
+                start + timedelta(minutes=65), 5.2 + index,
             )
-        store.finish(album["id"], end)
-        store.rename(album["id"], title)
-    return 3
+        if not existing:
+            store.finish(album["id"], end)
+            store.rename(album["id"], title)
+    return 0 if existing else 3
 
 
 def main() -> None:

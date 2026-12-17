@@ -80,7 +80,9 @@ def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI
                 return JSONResponse({"detail": "Authentication required"}, status_code=401)
             return RedirectResponse("/login", status_code=303)
         response = await call_next(request)
-        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Cache-Control"] = (
+            "public, max-age=86400" if path.startswith("/fonts/") else "private, no-store"
+        )
         return response
 
     @app.get("/healthz")
@@ -208,6 +210,13 @@ def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI
     def captures(album_id: str, authorization: str | None = Header(default=None)):
         try:
             return store.captures(album_id)
+        except ArchiveError as exc:
+            fail(exc)
+
+    @app.get("/api/albums/{album_id}/statistics")
+    def album_statistics(album_id: str, authorization: str | None = Header(default=None)):
+        try:
+            return store.album_statistics(album_id)
         except ArchiveError as exc:
             fail(exc)
 

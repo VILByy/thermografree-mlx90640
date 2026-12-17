@@ -11,6 +11,7 @@ try:
 except ImportError:
     TestClient = None
 
+from thermografree.archive import ArchiveStore
 from thermografree.archive_client import CaptureSchedule, PhotoQueue, QueueFull
 from thermografree.archive_demo import seed
 from thermografree.auth import password_hash, verify_password
@@ -68,6 +69,9 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(client.get("/statistics", follow_redirects=False).status_code, 303)
             self.assertEqual(client.get("/api/albums").status_code, 401)
             self.assertIn("Вход в панель", client.get("/login").text)
+            font = client.get("/fonts/SFUIText-Light.ttf")
+            self.assertEqual(font.status_code, 200)
+            self.assertIn("max-age", font.headers["cache-control"])
             self.assertEqual(client.post("/api/login", json={"password": "wrong"}).status_code, 401)
             self.assertEqual(client.post("/api/login", json={"password": TOKEN}).status_code, 401)
             response = client.post("/api/login", json={"password": PASSWORD})
@@ -156,6 +160,33 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(len(albums), 3)
             self.assertTrue(all(album["title"].startswith("Демо ·") for album in albums))
             self.assertTrue(all(album["capture_count"] == 3 for album in albums))
+            for album in albums:
+                stats = client.get(
+                    f"/api/albums/{album['id']}/statistics",
+                    headers={"Authorization": "Bearer " + TOKEN},
+                ).json()
+                self.assertEqual(len(stats["points"]), 19)
+                self.assertEqual(stats["started_at"], album["started_at"])
+            self.assertEqual(
+                client.get(
+                    "/api/albums/missing/statistics",
+                    headers={"Authorization": "Bearer " + TOKEN},
+                ).status_code,
+                404,
+            )
+
+    def test_existing_demo_albums_gain_statistics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = ArchiveStore(root)
+            start = datetime.now(UTC) - timedelta(days=1, hours=2)
+            album = store.start("demo", start)
+            store.finish(album["id"], start + timedelta(minutes=90))
+            store.rename(album["id"], "Демо · Электрощит")
+            self.assertEqual(seed(root), 0)
+            self.assertEqual(len(store.album_statistics(album["id"])["points"]), 19)
+            self.assertEqual(seed(root), 0)
+            self.assertEqual(len(store.album_statistics(album["id"])["points"]), 19)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import math
 import os
 import sqlite3
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -120,6 +120,23 @@ class ArchiveStore:
                 )
             ]
         return {"points": points, "anomalies": spans}
+
+    def album_statistics(self, album_id: str) -> dict:
+        with self._db() as db:
+            album = db.execute(
+                "SELECT device_id,started_at,ended_at FROM albums WHERE id=?", (album_id,)
+            ).fetchone()
+        if album is None:
+            raise ArchiveError("album not found")
+        start = datetime.fromisoformat(album["started_at"].replace("Z", "+00:00"))
+        end = (
+            datetime.fromisoformat(album["ended_at"].replace("Z", "+00:00"))
+            if album["ended_at"]
+            else datetime.now(UTC)
+        )
+        # statistics() uses an exclusive upper bound; include the final instant.
+        data = self.statistics(album["device_id"], start, end + timedelta(microseconds=1))
+        return {**data, "started_at": album["started_at"], "ended_at": album["ended_at"]}
 
     def update_cameras(self, device: str, visible: bool, thermal: bool) -> None:
         validate_device_id(device)
