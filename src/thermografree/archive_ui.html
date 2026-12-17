@@ -30,20 +30,13 @@
 .terminal p{margin:0}
 .terminal .host,.terminal .path,.terminal .level{color:#fff;font-weight:400}
 
-/* Unified black panels with quieter top/left and stronger right/bottom edges. */
-:root{--panel-edge-soft:#ffffff40;--panel-edge-strong:#ffffffa0;--panel-glow:inset 0 0 0 1px #ffffff24,0 6px 12px -5px #ffffff60,4px 8px 14px -5px #ffffff6a}
+/* Soft bevel around the full perimeter; stronger glow below the surface. */
+:root{--panel-glow:inset 0 0 0 1px #ffffff38,inset 0 0 8px 2px #ffffff25,0 6px 12px -5px #ffffff60,4px 8px 14px -5px #ffffff6a}
 .events{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:transparent;box-shadow:var(--panel-glow)}
 .events-head,.terminal{background:#000}
 .album,.frame,.empty-state,.archive-summary,.archive-chart{background:#000;border-style:solid;border-width:1px 2px 2px 1px;border-color:transparent;box-shadow:var(--panel-glow)}
 .archive-metric,.album-thumbs,.album-thumbs .empty-slot,.frame img{background:#000}
 
-/* Fade the meeting edges at the upper-right and lower-left corners. */
-.events,.album,.frame,.empty-state,.archive-summary,.archive-chart{position:relative}
-.events::after,.album::after,.frame::after,.empty-state::after,.archive-summary::after,.archive-chart::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(to right,var(--panel-edge-soft) calc(100% - 44px),transparent) top left/100% 1px no-repeat,linear-gradient(to bottom,var(--panel-edge-soft) calc(100% - 44px),transparent) top left/1px 100% no-repeat,linear-gradient(to bottom,transparent,var(--panel-edge-strong) 44px) top right/2px 100% no-repeat,linear-gradient(to right,transparent,var(--panel-edge-strong) 44px) bottom left/100% 2px no-repeat}
-
-/* Rounded black display surfaces with a continuous rim and bottom glow. */
-.events,.album,.frame,.empty-state,.archive-summary,.archive-chart{border-radius:36px}
-@media(max-width:700px){.events,.album,.frame,.empty-state,.archive-summary,.archive-chart{border-radius:30px}}
 </style></head><body><div class="sky" aria-hidden="true"><div class="star-track" id="stars"></div></div><div class="shell"><header class="top"><div class="brand"><span class="mark">T</span><span>Термограф</span></div><button class="logout" id="logout" type="button">Выйти</button></header><aside><div><div class="side-label">Панель управления</div><nav class="nav" aria-label="Разделы">
       <a href="home.html"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v10H3zM9 21v-7h6v7"/></svg>Главная</a>
       <a href="statistics.html"><svg viewBox="0 0 24 24"><path d="M4 20V9m5 11V4m5 16v-8m5 8V7"/></svg>Статистика</a>
