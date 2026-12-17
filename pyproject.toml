@@ -12,9 +12,15 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["ruff>=0.11,<1"]
+archive = ["fastapi>=0.115,<1", "uvicorn>=0.30,<1", "httpx>=0.27,<1"]
 
 [project.scripts]
 thermografree = "thermografree.cli:main"
+thermografree-archive = "thermografree.archive_api:main"
+thermografree-archive-demo = "thermografree.archive_demo:main"
+
+[tool.setuptools.package-data]
+thermografree = ["*.html", "fonts/*.ttf", "fonts/SFUI-COPYRIGHT.txt"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -13,4 +13,6 @@ captures/
 build/
 dist/
 work/
+preview/
+server-data/
 .coverage

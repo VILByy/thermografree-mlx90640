@@ -1,0 +1,245 @@
+"""Archive HTTP API. Run behind HTTPS with ARCHIVE_TOKEN in the server environment."""
+
+import hmac
+import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
+
+from .archive import ArchiveError, ArchiveStore
+
+
+class Rename(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+class Start(BaseModel):
+    device_id: str
+
+
+class Measurement(BaseModel):
+    id: str
+    device_id: str
+    measured_at: datetime
+    minimum_c: float
+    maximum_c: float
+
+
+class Anomaly(BaseModel):
+    id: str
+    device_id: str
+    started_at: datetime
+    ended_at: datetime | None = None
+    excess_c: float
+
+
+class Cameras(BaseModel):
+    visible: bool
+    thermal: bool
+
+
+def create_app(root: Path, token: str) -> FastAPI:
+    if len(token) < 24:
+        raise ValueError("archive token must contain at least 24 characters")
+    store = ArchiveStore(root)
+    app = FastAPI(title="Thermografree Archive API")
+
+    def authorize(value: str | None) -> None:
+        if not value or not hmac.compare_digest(value, "Bearer " + token):
+            raise HTTPException(401, "Invalid archive token")
+
+    @app.get("/api/cameras/{device_id}")
+    def cameras(device_id: str, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            return store.cameras(device_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.put("/api/cameras/{device_id}")
+    def update_cameras(
+        device_id: str, body: Cameras, authorization: str | None = Header(default=None)
+    ):
+        authorize(authorization)
+        try:
+            store.update_cameras(device_id, body.visible, body.thermal)
+            return store.cameras(device_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/statistics")
+    def statistics(
+        device_id: str = "thrm",
+        period: str = "day",
+        authorization: str | None = Header(default=None),
+    ):
+        authorize(authorization)
+        days = {"day": 1, "week": 7, "month": 30}.get(period)
+        if days is None:
+            raise HTTPException(400, "Invalid period")
+        now = datetime.now(UTC)
+        try:
+            return store.statistics(device_id, now - timedelta(days=days), now)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.put("/api/measurements/{item_id}")
+    def measurement(
+        item_id: str, body: Measurement, authorization: str | None = Header(default=None)
+    ):
+        authorize(authorization)
+        if item_id != body.id:
+            raise HTTPException(400, "ID mismatch")
+        try:
+            store.add_measurement(
+                body.id, body.device_id, body.measured_at, body.minimum_c, body.maximum_c
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"id": item_id}
+
+    @app.put("/api/anomalies/{item_id}")
+    def anomaly(item_id: str, body: Anomaly, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        if item_id != body.id:
+            raise HTTPException(400, "ID mismatch")
+        try:
+            store.add_anomaly(
+                body.id, body.device_id, body.started_at, body.ended_at, body.excess_c
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"id": item_id}
+
+    def fail(exc: ArchiveError) -> None:
+        status = 404 if "not found" in str(exc) else 409 if "conflicts" in str(exc) else 400
+        raise HTTPException(status, str(exc)) from exc
+
+    @app.get("/api/albums")
+    def albums(authorization: str | None = Header(default=None), device_id: str | None = None):
+        authorize(authorization)
+        return store.albums(device_id)
+
+    @app.post("/api/albums")
+    def start(body: Start, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            return store.start(body.device_id, datetime.now(UTC))
+        except ArchiveError as exc:
+            fail(exc)
+
+    @app.post("/api/albums/{album_id}/finish")
+    def finish(album_id: str, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            return store.finish(album_id, datetime.now(UTC))
+        except ArchiveError as exc:
+            fail(exc)
+
+    @app.patch("/api/albums/{album_id}")
+    def rename(album_id: str, body: Rename, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            return store.rename(album_id, body.title)
+        except ArchiveError as exc:
+            fail(exc)
+
+    @app.get("/api/albums/{album_id}/captures")
+    def captures(album_id: str, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            return store.captures(album_id)
+        except ArchiveError as exc:
+            fail(exc)
+
+    @app.put("/api/albums/{album_id}/captures/{capture_id}")
+    async def upload(
+        album_id: str,
+        capture_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        x_captured_at: str = Header(),
+        x_image_kind: str = Header(),
+    ):
+        authorize(authorization)
+        data = bytearray()
+        async for part in request.stream():
+            data.extend(part)
+            if len(data) > 5_000_000:
+                raise HTTPException(413, "Image too large")
+        try:
+            at = datetime.fromisoformat(x_captured_at.replace("Z", "+00:00"))
+            return store.add_capture(album_id, capture_id, at, x_image_kind, bytes(data))
+        except (ValueError, ArchiveError) as exc:
+            fail(ArchiveError(str(exc)))
+
+    @app.get("/api/captures/{capture_id}")
+    def image(capture_id: str, authorization: str | None = Header(default=None)):
+        authorize(authorization)
+        try:
+            item, data = store.image(capture_id)
+        except ArchiveError as exc:
+            fail(exc)
+        mime = (
+            "image/jpeg"
+            if data.startswith(b"\xff\xd8")
+            else "image/png"
+            if data.startswith(b"\x89PNG")
+            else "application/octet-stream"
+        )
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, no-store"})
+
+    @app.get("/")
+    def home():
+        return FileResponse(Path(__file__).parent / "home.html")
+
+    @app.get("/archive")
+    def ui():
+        return FileResponse(Path(__file__).parent / "archive_ui.html")
+
+    @app.get("/statistics")
+    def statistics_page():
+        return FileResponse(Path(__file__).parent / "statistics.html")
+
+    @app.get("/statistics.html")
+    def statistics_file():
+        return FileResponse(Path(__file__).parent / "statistics.html")
+
+    @app.get("/home.html")
+    def home_file():
+        return FileResponse(Path(__file__).parent / "home.html")
+
+    @app.get("/fonts/{filename}")
+    def sf_font(filename: str):
+        if filename not in {
+            "SFUIText-Light.ttf",
+            "SFUIText-Regular.ttf",
+            "SFUIText-Semibold.ttf",
+            "SFUIText-Bold_0.ttf",
+        }:
+            raise HTTPException(404)
+        return FileResponse(Path(__file__).parent / "fonts" / filename)
+
+    @app.get("/archive_ui.html")
+    def archive_file():
+        return FileResponse(Path(__file__).parent / "archive_ui.html")
+
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    token = os.environ.get("THERMOGRAFREE_ARCHIVE_TOKEN", "")
+    root = Path(os.environ.get("THERMOGRAFREE_ARCHIVE_ROOT", "./server-data"))
+    app = create_app(root, token)
+    host = os.environ.get("THERMOGRAFREE_ARCHIVE_HOST", "127.0.0.1")
+    port = int(os.environ.get("THERMOGRAFREE_ARCHIVE_PORT", "8765"))
+    uvicorn.run(app, host=host, port=port)
+
+
+if __name__ == "__main__":
+    main()
