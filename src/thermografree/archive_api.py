@@ -74,14 +74,14 @@ def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI
     @app.middleware("http")
     async def require_login(request: Request, call_next):
         path = request.url.path
-        public = path in {"/login", "/api/login", "/healthz"} or path.startswith("/fonts/")
+        public = path in {"/login", "/api/login", "/healthz", "/favicon.svg"} or path.startswith("/fonts/")
         if not public and not authenticated(request):
             if path.startswith("/api/"):
                 return JSONResponse({"detail": "Authentication required"}, status_code=401)
             return RedirectResponse("/login", status_code=303)
         response = await call_next(request)
         response.headers["Cache-Control"] = (
-            "public, max-age=86400" if path.startswith("/fonts/") else "private, no-store"
+            "public, max-age=86400" if path.startswith("/fonts/") or path == "/favicon.svg" else "private, no-store"
         )
         return response
 
@@ -286,6 +286,10 @@ def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI
         }:
             raise HTTPException(404)
         return FileResponse(Path(__file__).parent / "fonts" / filename)
+
+    @app.get("/favicon.svg")
+    def favicon():
+        return FileResponse(Path(__file__).parent / "favicon.svg", media_type="image/svg+xml")
 
     @app.get("/archive_ui.html")
     def archive_file():
