@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
   <title>Термограф — Главная</title>
-  <link rel="preload" href="/fonts/SFUIText-Light.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/SFUIText-Regular.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/SFUIText-Semibold.ttf" as="font" type="font/ttf" crossorigin><style>@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Light.ttf") format("truetype");font-weight:300;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Regular.ttf") format("truetype");font-weight:400;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Semibold.ttf") format("truetype");font-weight:600;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Bold_0.ttf") format("truetype");font-weight:700;font-display:block}
+  <link rel="preload" href="/fonts/SFUIText-Light.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/SFUIText-Regular.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/SFUIText-Semibold.ttf" as="font" type="font/ttf" crossorigin><link rel="preload" href="/fonts/UbuntuMono.otf" as="font" type="font/otf" crossorigin><style>@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Light.ttf") format("truetype");font-weight:300;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Regular.ttf") format("truetype");font-weight:400;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Semibold.ttf") format("truetype");font-weight:600;font-display:block}@font-face{font-family:"SF UI Text";src:url("fonts/SFUIText-Bold_0.ttf") format("truetype");font-weight:700;font-display:block}
 
     :root{color-scheme:dark;--black:#000;--white:#fff;--graphite:#3d3d3d;--muted:#a9a9a9;--line:#393939;--ease:cubic-bezier(.22,1,.36,1);font-family:"SF UI Text",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:300;background:#000;color:#fff}
     *{box-sizing:border-box}html{min-width:320px;scrollbar-gutter:stable}body{margin:0;min-height:100vh;background:#000}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed}a{color:inherit;text-decoration:none}
@@ -25,6 +25,14 @@
 .terminal{font-family:"SF UI Text",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .logout{background:transparent;color:#c5c5c5;border:1px solid #555;border-radius:999px;padding:9px 16px;font:inherit;font-size:12px;cursor:pointer}.logout:hover{background:#292929;color:#fff}.logout:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .terminal{font-family:Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;font-size:12px;background:#0d0d0d;color:#e8e8e8}.terminal .host{color:#83d17c}.terminal .path{color:#86a8ff}.terminal .level{color:#c7c7c7}
+
+@font-face{font-family:"Ubuntu Mono";src:url("/fonts/UbuntuMono.otf") format("opentype");font-weight:400;font-display:block}
+.events{background:#000;border:0;border-top:2px solid #fff;border-left:2px solid #fff;box-shadow:-2px -2px 8px #ffffff60,3px 3px 3px -1px #ffffff35}
+.events-head{background:#000;color:#fff;border:0}
+.events-head span{color:#fff}
+.terminal{font-family:"Ubuntu Mono",Consolas,monospace;font-size:14px;line-height:1.15;background:#000;color:#fff;padding:12px 18px}
+.terminal p{margin:0}
+.terminal .host,.terminal .path,.terminal .level{color:#fff;font-weight:400}
 </style>
 </head>
 <body>

@@ -282,6 +282,7 @@ def create_app(root: Path, device_token: str, web_password_hash: str) -> FastAPI
             "SFUIText-Regular.ttf",
             "SFUIText-Semibold.ttf",
             "SFUIText-Bold_0.ttf",
+            "UbuntuMono.otf",
         }:
             raise HTTPException(404)
         return FileResponse(Path(__file__).parent / "fonts" / filename)

@@ -20,7 +20,7 @@ thermografree-archive = "thermografree.archive_api:main"
 thermografree-archive-demo = "thermografree.archive_demo:main"
 
 [tool.setuptools.package-data]
-thermografree = ["*.html", "fonts/*.ttf", "fonts/SFUI-COPYRIGHT.txt"]
+thermografree = ["*.html", "fonts/*.ttf", "fonts/*.otf", "fonts/SFUI-COPYRIGHT.txt"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
