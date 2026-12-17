@@ -2,11 +2,13 @@
 
 import hmac
 import os
+import time
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from .archive import ArchiveError, ArchiveStore
@@ -41,19 +43,81 @@ class Cameras(BaseModel):
     thermal: bool
 
 
+class Login(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
 def create_app(root: Path, token: str) -> FastAPI:
     if len(token) < 24:
         raise ValueError("archive token must contain at least 24 characters")
     store = ArchiveStore(root)
     app = FastAPI(title="Thermografree Archive API")
 
-    def authorize(value: str | None) -> None:
-        if not value or not hmac.compare_digest(value, "Bearer " + token):
-            raise HTTPException(401, "Invalid archive token")
+    def valid_session(value: str | None) -> bool:
+        if not value:
+            return False
+        try:
+            expiry_text, signature = value.split(".", 1)
+            expiry = int(expiry_text)
+        except ValueError:
+            return False
+        expected = hmac.new(token.encode(), expiry_text.encode(), sha256).hexdigest()
+        return expiry > int(time.time()) and hmac.compare_digest(signature, expected)
+
+    def authenticated(request: Request) -> bool:
+        bearer = request.headers.get("authorization", "")
+        return hmac.compare_digest(bearer, "Bearer " + token) or valid_session(
+            request.cookies.get("thermografree_session")
+        )
+
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        path = request.url.path
+        public = path in {"/login", "/api/login", "/healthz"} or path.startswith("/fonts/")
+        if not public and not authenticated(request):
+            if path.startswith("/api/"):
+                return JSONResponse({"detail": "Authentication required"}, status_code=401)
+            return RedirectResponse("/login", status_code=303)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    @app.get("/healthz")
+    def health():
+        return {"ok": True}
+
+    @app.get("/login")
+    def login_page(request: Request):
+        if authenticated(request):
+            return RedirectResponse("/", status_code=303)
+        return FileResponse(Path(__file__).parent / "login.html")
+
+    @app.post("/api/login")
+    def login(body: Login, request: Request):
+        if not hmac.compare_digest(body.token, token):
+            raise HTTPException(401, "Invalid token")
+        expiry = str(int(time.time()) + 12 * 60 * 60)
+        signature = hmac.new(token.encode(), expiry.encode(), sha256).hexdigest()
+        response = JSONResponse({"ok": True})
+        response.set_cookie(
+            "thermografree_session",
+            f"{expiry}.{signature}",
+            max_age=12 * 60 * 60,
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+            path="/",
+        )
+        return response
+
+    @app.post("/api/logout")
+    def logout():
+        response = JSONResponse({"ok": True})
+        response.delete_cookie("thermografree_session", path="/")
+        return response
 
     @app.get("/api/cameras/{device_id}")
     def cameras(device_id: str, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             return store.cameras(device_id)
         except ValueError as exc:
@@ -63,7 +127,6 @@ def create_app(root: Path, token: str) -> FastAPI:
     def update_cameras(
         device_id: str, body: Cameras, authorization: str | None = Header(default=None)
     ):
-        authorize(authorization)
         try:
             store.update_cameras(device_id, body.visible, body.thermal)
             return store.cameras(device_id)
@@ -76,7 +139,6 @@ def create_app(root: Path, token: str) -> FastAPI:
         period: str = "day",
         authorization: str | None = Header(default=None),
     ):
-        authorize(authorization)
         days = {"day": 1, "week": 7, "month": 30}.get(period)
         if days is None:
             raise HTTPException(400, "Invalid period")
@@ -90,7 +152,6 @@ def create_app(root: Path, token: str) -> FastAPI:
     def measurement(
         item_id: str, body: Measurement, authorization: str | None = Header(default=None)
     ):
-        authorize(authorization)
         if item_id != body.id:
             raise HTTPException(400, "ID mismatch")
         try:
@@ -103,7 +164,6 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.put("/api/anomalies/{item_id}")
     def anomaly(item_id: str, body: Anomaly, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         if item_id != body.id:
             raise HTTPException(400, "ID mismatch")
         try:
@@ -120,12 +180,10 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.get("/api/albums")
     def albums(authorization: str | None = Header(default=None), device_id: str | None = None):
-        authorize(authorization)
         return store.albums(device_id)
 
     @app.post("/api/albums")
     def start(body: Start, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             return store.start(body.device_id, datetime.now(UTC))
         except ArchiveError as exc:
@@ -133,7 +191,6 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.post("/api/albums/{album_id}/finish")
     def finish(album_id: str, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             return store.finish(album_id, datetime.now(UTC))
         except ArchiveError as exc:
@@ -141,7 +198,6 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.patch("/api/albums/{album_id}")
     def rename(album_id: str, body: Rename, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             return store.rename(album_id, body.title)
         except ArchiveError as exc:
@@ -149,7 +205,6 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.get("/api/albums/{album_id}/captures")
     def captures(album_id: str, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             return store.captures(album_id)
         except ArchiveError as exc:
@@ -164,7 +219,6 @@ def create_app(root: Path, token: str) -> FastAPI:
         x_captured_at: str = Header(),
         x_image_kind: str = Header(),
     ):
-        authorize(authorization)
         data = bytearray()
         async for part in request.stream():
             data.extend(part)
@@ -178,7 +232,6 @@ def create_app(root: Path, token: str) -> FastAPI:
 
     @app.get("/api/captures/{capture_id}")
     def image(capture_id: str, authorization: str | None = Header(default=None)):
-        authorize(authorization)
         try:
             item, data = store.image(capture_id)
         except ArchiveError as exc:

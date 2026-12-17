@@ -23,9 +23,11 @@ class ArchiveTests(unittest.TestCase):
     def test_album_upload_rename_and_finish(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = TestClient(create_app(Path(tmp), TOKEN))
-            self.assertIn("Управление отслеживанием", client.get("/").text)
-            self.assertIn("Максимальная температура", client.get("/statistics").text)
             headers = {"Authorization": "Bearer " + TOKEN}
+            self.assertIn("Управление отслеживанием", client.get("/", headers=headers).text)
+            self.assertIn(
+                "Максимальная температура", client.get("/statistics", headers=headers).text
+            )
             self.assertEqual(client.get("/api/albums").status_code, 401)
             album = client.post("/api/albums", json={"device_id": "pi_1"}, headers=headers).json()
             capture_id = str(uuid4())
@@ -52,6 +54,25 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(
                 client.get("/api/albums", headers=headers).json()[0]["capture_count"], 1
             )
+
+    def test_login_gates_pages_and_persists_across_tabs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = TestClient(create_app(Path(tmp), TOKEN))
+            self.assertEqual(client.get("/healthz").json(), {"ok": True})
+            self.assertEqual(client.get("/", follow_redirects=False).headers["location"], "/login")
+            self.assertEqual(client.get("/statistics", follow_redirects=False).status_code, 303)
+            self.assertEqual(client.get("/api/albums").status_code, 401)
+            self.assertIn("Вход в панель", client.get("/login").text)
+            self.assertEqual(client.post("/api/login", json={"token": "wrong"}).status_code, 401)
+            response = client.post("/api/login", json={"token": TOKEN})
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("httponly", response.headers["set-cookie"].lower())
+            self.assertEqual(client.get("/").status_code, 200)
+            self.assertEqual(client.get("/statistics").status_code, 200)
+            self.assertEqual(client.get("/archive").status_code, 200)
+            self.assertEqual(client.get("/api/albums").status_code, 200)
+            self.assertEqual(client.post("/api/logout").status_code, 200)
+            self.assertEqual(client.get("/", follow_redirects=False).status_code, 303)
 
     def test_queue_budget_and_schedule(self):
         with tempfile.TemporaryDirectory() as tmp:
